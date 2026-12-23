@@ -1,0 +1,5 @@
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+cmake version 3.28.3
+/opt/intel/oneapi/2024.2
+Intel oneAPI 2024.2 (MKL, PARDISO)
+Linux 7.0.0-42-generic

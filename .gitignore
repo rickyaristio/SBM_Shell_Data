@@ -1,0 +1,21 @@
+# unpacked inputs (keep only the .xz files in git)
+*.mdpa
+*.msh
+*.npz
+# simulation outputs
+results/*
+!results/.gitkeep
+!results/*.npz.xz
+*.json
+!ProjectParameters*.json
+!StructuralMaterials*.json
+*.log
+*.out
+*.res
+*.png
+*.pdf
+*.csv
+*.jsonl
+__pycache__/
+*.pyc
+materials_*_[0-9]*.json

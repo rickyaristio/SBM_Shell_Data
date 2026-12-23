@@ -1,0 +1,108 @@
+{
+    "problem_data"     : {
+        "problem_name"  : "TO_BE_SET",
+        "parallel_type" : "OpenMP",
+        "echo_level"    : 1,
+        "start_time"    : 0.0,
+        "end_time"      : 0.99
+    },
+    "solver_settings"  : {
+        "time_stepping"                        : {
+            "time_step" : 1.0
+        },
+        "solver_type"                          : "static",
+        "model_part_name"                      : "Structure",
+        "domain_size"                          : 2,
+        "echo_level"                           : 1,
+        "analysis_type"                        : "linear",
+        "model_import_settings"                : {
+            "input_type"     : "mdpa",
+            "input_filename" : "TO_BE_SET"
+        },
+        "material_import_settings"             : {
+            "materials_filename" : "StructuralMaterials.json"
+        },
+        "convergence_criterion"                : "residual_criterion",
+        "displacement_relative_tolerance"      : 0.0001,
+        "displacement_absolute_tolerance"      : 1e-9,
+        "residual_relative_tolerance"          : 0.0001,
+        "residual_absolute_tolerance"          : 1e-9,
+        "max_iteration"                        : 10,
+        "use_old_stiffness_in_first_iteration" : false,
+        "rotation_dofs"                        : true,
+        "volumetric_strain_dofs"               : false,
+    	"move_mesh_flag": false
+    },
+    "processes"        : {
+        "constraints_process_list" : [],
+        "loads_process_list"       : [{
+            "python_module" : "assign_vector_variable_process",
+            "kratos_module" : "KratosMultiphysics",
+            "process_name"  : "AssignVectorVariableProcess",
+            "Parameters"    : {
+                "model_part_name" : "Structure.DISPLACEMENT_LeftEdge",
+                "variable_name"   : "DISPLACEMENT",
+                "interval"        : [0.0,"End"],
+                "value"           : [0.0,0.0,0.0],
+                "constrained"     : [true,true,true]
+            }
+        },{
+            "python_module" : "assign_vector_variable_process",
+            "kratos_module" : "KratosMultiphysics",
+            "process_name"  : "AssignVectorVariableProcess",
+            "Parameters"    : {
+                "model_part_name" : "Structure.DISPLACEMENT_LeftEdge",
+                "variable_name"   : "ROTATION",
+                "interval"        : [0.0,"End"],
+                "value"           : [0.0,0.0,0.0],
+                "constrained"     : [true,true,true]
+            }
+        },{
+            "python_module" : "assign_vector_by_direction_to_condition_process",
+            "kratos_module" : "KratosMultiphysics",
+            "check"         : "DirectorVectorNonZero direction",
+            "process_name"  : "AssignVectorByDirectionToConditionProcess",
+            "Parameters"    : {
+                "model_part_name" : "Structure.LineLoad2D_RightEdge",
+                "variable_name"   : "LINE_LOAD",
+                "interval"        : [0.0,"End"],
+                "modulus"         : 1.0,
+                "direction"       : [0.0,0.0,1.0]
+            }
+        }],
+        "list_other_processes"     : []
+    },
+    "output_processes" : {
+        "gid_output" : [{
+            "python_module" : "gid_output_process",
+            "kratos_module" : "KratosMultiphysics",
+            "process_name"  : "GiDOutputProcess",
+            "Parameters"    : {
+                "model_part_name"        : "Structure",
+                "postprocess_parameters" : {
+                    "result_file_configuration" : {
+                        "gidpost_flags"               : {
+                            "GiDPostMode"           : "GiD_PostAscii",
+                            "WriteDeformedMeshFlag" : "WriteDeformed",
+                            "WriteConditionsFlag"   : "WriteConditions",
+                            "MultiFileFlag"         : "SingleFile"
+                        },
+                        "file_label"                  : "step",
+                        "output_control_type"         : "step",
+                        "output_interval"             : 1,
+                        "body_output"                 : true,
+                        "node_output"                 : false,
+                        "skin_output"                 : false,
+                        "plane_output"                : [],
+                        "nodal_results"               : ["DISPLACEMENT","ROTATION"],
+                        "gauss_point_results"         : ["CAUCHY_STRESS_VECTOR"],
+                        "nodal_nonhistorical_results" : []
+                    },
+                    "point_data_configuration"  : []
+                },
+                "output_name"            : "TO_BE_SET"
+            }
+        }]
+    },
+    "analysis_stage"   : "KratosMultiphysics.StructuralMechanicsApplication.structural_mechanics_analysis"
+}

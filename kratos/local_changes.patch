@@ -1,0 +1,187 @@
+diff --git a/applications/StructuralMechanicsApplication/custom_conditions/displacement_shell_shifted_boundary_condition.cpp b/applications/StructuralMechanicsApplication/custom_conditions/displacement_shell_shifted_boundary_condition.cpp
+index 202c96d281a..59d925d75d2 100644
+--- a/applications/StructuralMechanicsApplication/custom_conditions/displacement_shell_shifted_boundary_condition.cpp
++++ b/applications/StructuralMechanicsApplication/custom_conditions/displacement_shell_shifted_boundary_condition.cpp
+@@ -11,6 +11,7 @@
+ //
+ 
+ // System includes
++#include <cstdlib>
+ 
+ // External includes
+ 
+@@ -237,6 +238,10 @@ void DisplacementShellShiftedBoundaryCondition::CalculateLocalSystem(
+     KRATOS_ERROR_IF_NOT(Has(NODAL_H)) << "Condition " << Id() << " has no NODAL_H (longest edge of the split element)." << std::endl;
+     const double h_e = GetValue(NODAL_H);
+     double alpha = 0.1;
++    // SHELL_STENBERG_ALPHA (environment variable) overrides alpha, for comparison (paper Sec. 5.1.3)
++    if (const char* p_alpha = std::getenv("SHELL_STENBERG_ALPHA")) {
++        alpha = std::atof(p_alpha);
++    }
+     const double shear_stabilization = (shell_shear_formulation == 0)
+         ? (thickness*thickness) / (thickness*thickness + alpha*h_e*h_e)
+         : 1.0;
+@@ -345,6 +350,10 @@ void DisplacementShellShiftedBoundaryCondition::CalculateLocalSystem(
+             delta[j*n_dim + 3 + c] += 0.5 * r_N[j] * (-d0 * local_e2[c] + d1 * local_e1[c]);
+         }
+     }
++    // SBM_W_SHIFT_FIRST_ORDER (environment variable): first-order shift only, for comparison (paper Fig. 21b)
++    if (std::getenv("SBM_W_SHIFT_FIRST_ORDER") != nullptr) {
++        delta.clear();
++    }
+     for (std::size_t c = 0; c < 3; ++c) {
+         for (std::size_t k = 0; k < local_size; ++k) {
+             E_val(c, k) += local_e3[c] * delta[k];
+diff --git a/applications/StructuralMechanicsApplication/custom_elements/shell_elements/shell_thick_element_3D3N.cpp b/applications/StructuralMechanicsApplication/custom_elements/shell_elements/shell_thick_element_3D3N.cpp
+index 618fdf0c084..70635d7fe99 100644
+--- a/applications/StructuralMechanicsApplication/custom_elements/shell_elements/shell_thick_element_3D3N.cpp
++++ b/applications/StructuralMechanicsApplication/custom_elements/shell_elements/shell_thick_element_3D3N.cpp
+@@ -16,6 +16,7 @@
+ #include "structural_mechanics_application_variables.h"
+ 
+ #include <string>
++#include <cstdlib>
+ #include <iomanip>
+ 
+ 
+@@ -938,6 +939,10 @@ void ShellThickElement3D3N<TKinematics>::InitializeCalculationData(CalculationDa
+     }
+ 
+     // Write Stenberg shear stabilisation coefficient
++    // SHELL_STENBERG_ALPHA (environment variable) overrides alpha = 0.1; 0 switches the factor off
++    if (const char* p_alpha = std::getenv("SHELL_STENBERG_ALPHA")) {
++        data.alpha = std::atof(p_alpha);
++    }
+     data.shearStabilisation = (data.hMean*data.hMean)
+                               / (data.hMean*data.hMean + data.alpha*data.h_e*data.h_e);
+ 
+diff --git a/applications/StructuralMechanicsApplication/custom_elements/shell_elements/shell_thick_shifted_boundary_element_3D3N.cpp b/applications/StructuralMechanicsApplication/custom_elements/shell_elements/shell_thick_shifted_boundary_element_3D3N.cpp
+index b13d87ce0e3..f851784fd81 100644
+--- a/applications/StructuralMechanicsApplication/custom_elements/shell_elements/shell_thick_shifted_boundary_element_3D3N.cpp
++++ b/applications/StructuralMechanicsApplication/custom_elements/shell_elements/shell_thick_shifted_boundary_element_3D3N.cpp
+@@ -10,6 +10,7 @@
+ //
+ 
+ // System includes
++#include <cstdlib>
+ #include <array>
+ #include <map>
+ #include <set>
+@@ -230,6 +231,12 @@ void ShellThickShiftedBoundaryElement3D3N<TKinematics>::AddSurrogateEdgeTerms(
+     std::vector<double> points = {0.5 - 0.5/std::sqrt(3.0), 0.5 + 0.5/std::sqrt(3.0)};
+     std::vector<double> weights = {0.5, 0.5};
+     std::vector<double> penalty_weights = {0.5, 0.5};
++    // SBM_PENALTY_MIDPOINT (environment variable): midpoint rule for the penalty term, for comparison (paper Sec. 5.5)
++    if (std::getenv("SBM_PENALTY_MIDPOINT") != nullptr) {
++        points.push_back(0.5);
++        weights = {0.5, 0.5, 0.0};
++        penalty_weights = {0.0, 0.0, 1.0};
++    }
+     for (std::size_t g = 0; g < points.size(); ++g) {
+         const double t = points[g];
+         const double w = weight * weights[g];
+@@ -326,6 +333,10 @@ void ShellThickShiftedBoundaryElement3D3N<TKinematics>::CalculateShiftIncrement(
+             rIncrement(d, i*BlockSize + d) = grad_N_d[i];
+         }
+     }
++    // SBM_W_SHIFT_FIRST_ORDER (environment variable): first-order shift only, for comparison (paper Fig. 21b)
++    if (std::getenv("SBM_W_SHIFT_FIRST_ORDER") != nullptr) {
++        return;
++    }
+ 
+     // Rotation-informed second-order shift of the deflection: replace grad(w).d by
+     // d.(gamma + phi) + q d.grad(phi).d, with the element shear strain gamma and phi = (-theta_2, theta_1)
+@@ -343,6 +354,12 @@ void ShellThickShiftedBoundaryElement3D3N<TKinematics>::CalculateShiftIncrement(
+         }
+     }
+ 
++    // Lever arm of the rotation on curved surfaces: theta x (z e3), with z the height of the midsurface over the element
++    // plane at the end of d, from the nodal normals of the background mesh (LOCAL_AXIS_3)
++    // SBM_CURV_COUPLING_OFF (environment variable) omits it, for comparison (paper Sec. 5.2.2)
++    if (std::getenv("SBM_CURV_COUPLING_OFF") != nullptr) {
++        return;
++    }
+     for (std::size_t i = 0; i < 3; ++i) {
+         if (!r_geom[i].Has(LOCAL_AXIS_3)) {
+             return;
+@@ -880,6 +897,21 @@ public:
+         noalias(rLeftHandSideMatrix) -= 0.5 * d_length * (consistency + trans(consistency));
+         noalias(rLeftHandSideMatrix) += 0.25 * gamma * d_length / h * prod(trans(jump), rho_jump);
+ 
++        // SBM_GAP_JUMP_PART (environment variable): keep only the consistency (c), adjoint (s) and penalty (p) terms
++        // named in it, for comparison (paper Sec. 5.2)
++        if (const char* p_part = std::getenv("SBM_GAP_JUMP_PART")) {
++            const std::string part(p_part);
++            if (part.find('c') == std::string::npos) {
++                noalias(rLeftHandSideMatrix) += 0.5 * d_length * consistency;
++            }
++            if (part.find('s') == std::string::npos) {
++                noalias(rLeftHandSideMatrix) += 0.5 * d_length * trans(consistency);
++            }
++            if (part.find('p') == std::string::npos) {
++                noalias(rLeftHandSideMatrix) -= 0.25 * gamma * d_length / h * prod(trans(jump), rho_jump);
++            }
++        }
++
+         Vector unknown_values(n_u);
+         for (std::size_t i = 0; i < r_geom.size(); ++i) {
+             for (std::size_t c = 0; c < 3; ++c) {
+diff --git a/applications/StructuralMechanicsApplication/custom_utilities/shellt3_corotational_coordinate_transformation.hpp b/applications/StructuralMechanicsApplication/custom_utilities/shellt3_corotational_coordinate_transformation.hpp
+index 3b789ab3b99..413518fce86 100644
+--- a/applications/StructuralMechanicsApplication/custom_utilities/shellt3_corotational_coordinate_transformation.hpp
++++ b/applications/StructuralMechanicsApplication/custom_utilities/shellt3_corotational_coordinate_transformation.hpp
+@@ -289,10 +289,10 @@ public:
+         // At this point 'LHS' contains the 'projected' Material Stiffness matrix
+         // in local corotational coordinate system
+ 
+-        noalias(temp) = prod(rLeftHandSideMatrix, H);
+-        noalias(rLeftHandSideMatrix) = prod(temp, P);
+-        noalias(temp) = prod(trans(P), rLeftHandSideMatrix);
+-        rLeftHandSideMatrix.swap(temp);
++        // noalias(temp) = prod(rLeftHandSideMatrix, H);
++        // noalias(rLeftHandSideMatrix) = prod(temp, P);
++        // noalias(temp) = prod(trans(P), rLeftHandSideMatrix);
++        // rLeftHandSideMatrix.swap(temp);
+ 
+         // Step 2: ( K.GP: Equilibrium Projection Geometric Stiffness Matrix )
+         // First assemble the 'Fnm' matrix with the Spins of the nodal forces.
+@@ -307,8 +307,8 @@ public:
+         EICR::Spin_AtRow(projectedLocalForces, Fnm, 6);
+         EICR::Spin_AtRow(projectedLocalForces, Fnm, 12);
+ 
+-        noalias(temp) = prod(trans(G), trans(Fnm));
+-        noalias(rLeftHandSideMatrix) += prod(temp, P);     // note: '+' not '-' because the RHS already has the negative sign
++        // noalias(temp) = prod(trans(G), trans(Fnm));
++        // noalias(rLeftHandSideMatrix) += prod(temp, P);     // note: '+' not '-' because the RHS already has the negative sign
+ 
+         // Step 3: ( K.GR: Rotational Geometric Stiffness Matrix )
+         // Add the Spins of the nodal moments to 'Fnm'.
+@@ -319,7 +319,7 @@ public:
+         EICR::Spin_AtRow(projectedLocalForces, Fnm, 9);
+         EICR::Spin_AtRow(projectedLocalForces, Fnm, 15);
+ 
+-        noalias(rLeftHandSideMatrix) += prod(Fnm, G);     // note: '+' not '-' because the RHS already has the negative sign
++        // noalias(rLeftHandSideMatrix) += prod(Fnm, G);     // note: '+' not '-' because the RHS already has the negative sign
+ 
+         // Step 4: (Global Stiffness Matrix)
+         // Transform the LHS to the Global coordinate system.
+diff --git a/kratos/utilities/shifted_boundary_meshless_interface_utility.cpp b/kratos/utilities/shifted_boundary_meshless_interface_utility.cpp
+index 4ed9fd1c7a2..82cfd432e13 100644
+--- a/kratos/utilities/shifted_boundary_meshless_interface_utility.cpp
++++ b/kratos/utilities/shifted_boundary_meshless_interface_utility.cpp
+@@ -12,6 +12,7 @@
+ 
+ // System includes
+ #include <algorithm>
++#include <cstdlib>
+ #include <limits>
+ 
+ // External includes
+@@ -217,6 +218,7 @@ namespace
+         const double h_e = CalculateLongestEdge(r_geom);
+         const double t = r_elem.GetProperties()[THICKNESS];
+         double alpha = 0.1;
++        if (const char* p_alpha = std::getenv("SHELL_STENBERG_ALPHA")) alpha = std::atof(p_alpha);
+         const double stenberg = t * t / (t * t + alpha * h_e * h_e);
+ 
+         Matrix B = ZeroMatrix(10, 6 * rCloudNodes.size());
